@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { toast } from "react-hot-toast";
-import { loginUser, persistAuthSession,getSetupStatus } from "../api/api";
+import { loginUser, persistAuthSession, getSetupStatus } from "../api/api";
 import { Link } from "react-router-dom";
-
-
 
 /* ------------------------------------------------------------------ */
 /*  Live board data (the animated moment on the left panel)            */
@@ -42,6 +40,9 @@ const SCRIPT: Array<[number, number]> = [
 ];
 
 const INITIAL_POSITIONS = [0, 0, 0, 0, 0];
+
+// IMPORTANT: use separate demo-only accounts here, never your real email/password.
+// Create these two users in your database before deploying.
 const DEMO_ACCOUNTS = [
   { label: "Admin", email: "vamsidharreddydandu@gmail.com", password: "Dmkr@3081" },
   { label: "Member", email: "bablu@gmail.com", password: "123456" },
@@ -225,8 +226,29 @@ const Login = () => {
   const [capsLock, setCapsLock] = useState(false);
   const [needsSetup, setNeedsSetup] = useState(false);
 
+  // Free-hosting cold start handling
+  const [serverState, setServerState] = useState<"checking" | "slow" | "ready">("checking");
+  const [waited, setWaited] = useState(0);
+
   useEffect(() => {
-    getSetupStatus().then(setNeedsSetup);
+    // Show the banner only if the server hasn't answered within 3 seconds
+    const slowTimer = window.setTimeout(() => setServerState("slow"), 3000);
+    const tick = window.setInterval(() => setWaited((s) => s + 1), 1000);
+
+    // This request also wakes the sleeping backend
+    getSetupStatus()
+      .then(setNeedsSetup)
+      .catch(() => {})
+      .finally(() => {
+        window.clearTimeout(slowTimer);
+        window.clearInterval(tick);
+        setServerState("ready");
+      });
+
+    return () => {
+      window.clearTimeout(slowTimer);
+      window.clearInterval(tick);
+    };
   }, []);
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -266,7 +288,6 @@ const Login = () => {
   };
 
   return (
-    
     <div className="ft-root relative min-h-[100dvh] overflow-x-hidden bg-[#F4F5FB] lg:grid lg:h-[100dvh] lg:grid-cols-2 lg:overflow-hidden">
       {/* Scoped styles: fonts + keyframes (no Tailwind config changes needed) */}
       <style>{`
@@ -364,7 +385,25 @@ const Login = () => {
             Sign in to see your tasks and your team’s progress.
           </p>
 
-            <div className="mb-[clamp(1rem,3vh,1.5rem)] flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-4 py-3">
+          {/* Cold-start notice for free hosting */}
+          {serverState === "slow" && (
+            <div
+              className="mb-4 flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-900"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="ft-spinner mt-0.5 h-4 w-4 shrink-0 rounded-full border-2 border-amber-300 border-t-amber-700" />
+              <div>
+                <p className="font-semibold">Waking up the server… ({waited}s)</p>
+                <p className="mt-0.5 text-amber-800/80">
+                  This project runs on free hosting, so the first load can take up to a minute.
+                  After that it’s fast. Thanks for your patience!
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="mb-[clamp(1rem,3vh,1.5rem)] flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-white/60 px-4 py-3">
             <span className="mr-1 text-[13px] text-slate-500">Demo account:</span>
             {DEMO_ACCOUNTS.map((acc) => (
               <button
@@ -450,23 +489,23 @@ const Login = () => {
                 {loading && (
                   <span className="ft-spinner h-4 w-4 rounded-full border-2 border-white/40 border-t-white" />
                 )}
-                {loading ? "Signing in" : "Sign in"}
+                {loading ? "Signing in (server may be waking up)" : "Sign in"}
               </span>
             </button>
           </form>
 
           <p className="mt-[clamp(1rem,3vh,1.75rem)] text-center text-[13px] text-slate-500">
-  {needsSetup ? (
-    <>
-      First time here?{" "}
-      <Link to="/register" className="font-semibold text-[#3B47D6] hover:underline">
-        Create the admin account
-      </Link>
-    </>
-  ) : (
-    "Accounts are created by your workspace admin."
-  )}
-</p>
+            {needsSetup ? (
+              <>
+                First time here?{" "}
+                <Link to="/register" className="font-semibold text-[#3B47D6] hover:underline">
+                  Create the admin account
+                </Link>
+              </>
+            ) : (
+              "Accounts are created by your workspace admin."
+            )}
+          </p>
         </div>
       </section>
     </div>
