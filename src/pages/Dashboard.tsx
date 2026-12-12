@@ -19,7 +19,7 @@ import {
   isAdminRole,
   updateTask,
 } from "../api/api";
-import type { TaskItem, TaskStats,UserSummary } from "../api/api";
+import type { TaskItem, TaskStats, UserSummary } from "../api/api";
 import AiAssistantModal from "../components/AiAssistantModal";
 
 interface MetaState {
@@ -40,6 +40,7 @@ const formatDateValue = (date: Date) => {
 
 const TITLE_MAX = 60;
 const DESC_MAX = 300;
+const AI_SEEN_KEY = "ft_ai_seen";
 
 const getDateValue = (value?: string) =>
   value ? new Date(`${value.slice(0, 10)}T00:00:00`) : new Date();
@@ -66,6 +67,13 @@ const glowStyles = `
 @keyframes ft-dot { 0% { box-shadow: 0 0 0 0 rgba(244,63,94,.7); } 100% { box-shadow: 0 0 0 8px rgba(244,63,94,0); } }
 @keyframes ft-card { 0%,100% { box-shadow: 0 0 22px -8px rgba(91,108,255,.35); } 50% { box-shadow: 0 0 40px -4px rgba(94,234,212,.4); } }
 
+/* AI hero */
+@keyframes ft-ai-border { 0% { background-position: 0% 50%; } 100% { background-position: 300% 50%; } }
+@keyframes ft-ai-ring { 0% { box-shadow: 0 0 0 0 rgba(94,234,212,.75); } 70% { box-shadow: 0 0 0 14px rgba(94,234,212,0); } 100% { box-shadow: 0 0 0 0 rgba(94,234,212,0); } }
+@keyframes ft-sparkle { 0%,100% { transform: scale(1) rotate(0deg); opacity: 1; } 50% { transform: scale(1.18) rotate(14deg); opacity: .85; } }
+@keyframes ft-shimmer { from { transform: translateX(-120%) skewX(-20deg); } to { transform: translateX(300%) skewX(-20deg); } }
+@keyframes ft-skel { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+
 .ft-bg    { background-size: 220% 220%; animation: ft-flow 18s ease-in-out infinite; }
 .ft-orb-a { animation: ft-float-a 16s ease-in-out infinite; }
 .ft-orb-b { animation: ft-float-b 20s ease-in-out infinite; }
@@ -78,6 +86,12 @@ const glowStyles = `
 .ft-num   { animation: ft-num 3s ease-in-out infinite; }
 .ft-dot   { animation: ft-dot 1.8s ease-out infinite; }
 .ft-card  { animation: ft-rise .6s cubic-bezier(.2,.8,.2,1) backwards, ft-card 5s ease-in-out infinite; }
+.ft-skel  { animation: ft-skel 1.3s ease-in-out infinite; }
+
+.ft-ai-frame  { background: linear-gradient(90deg,#5b6cff,#5eead4,#a78bfa,#5b6cff); background-size: 300% 100%; animation: ft-ai-border 6s linear infinite; }
+.ft-ai-ring   { animation: ft-ai-ring 1.9s ease-out infinite; }
+.ft-sparkle   { animation: ft-sparkle 2.6s ease-in-out infinite; }
+.ft-ai-btn:hover .ft-ai-shine { animation: ft-shimmer 900ms ease; }
 
 .ft-lift { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
 .ft-lift:hover:not(:disabled) { transform: translateY(-2px); border-color: #5b6cff; box-shadow: 0 0 18px rgba(91,108,255,.45); }
@@ -99,9 +113,12 @@ const glowStyles = `
 .ft-item { transition: background-color .2s ease, padding-left .2s ease; }
 .ft-item:hover { background-color: rgba(91,108,255,.1); padding-left: 12px; }
 
+.ft-chips::-webkit-scrollbar { display: none; }
+.ft-chips { scrollbar-width: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .ft-bg, .ft-orb-a, .ft-orb-b, .ft-line, .ft-rise, .ft-row, .ft-fade, .ft-pop, .ft-slide,
-  .ft-num, .ft-dot, .ft-card, .ft-primary { animation: none !important; }
+  .ft-num, .ft-dot, .ft-card, .ft-primary, .ft-ai-frame, .ft-ai-ring, .ft-sparkle, .ft-skel { animation: none !important; }
 }
 `;
 
@@ -153,10 +170,10 @@ const FilterSelect = ({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className={`ft-lift flex w-full items-center justify-between gap-2 border bg-white text-slate-700 ${
-  size === "lg" ? "rounded-xl px-4 py-3 text-sm" : "rounded-lg px-3 py-1.5 text-xs"
-} ${
-  open ? "border-[#5b6cff] shadow-[0_0_0_3px_rgba(91,108,255,0.22),0_0_18px_rgba(91,108,255,0.35)]" : "border-slate-300"
-}`}
+          size === "lg" ? "rounded-xl px-4 py-3 text-sm" : "rounded-lg px-3 py-1.5 text-xs"
+        } ${
+          open ? "border-[#5b6cff] shadow-[0_0_0_3px_rgba(91,108,255,0.22),0_0_18px_rgba(91,108,255,0.35)]" : "border-slate-300"
+        }`}
       >
         <span className="truncate">{selected?.label}</span>
         <svg
@@ -187,12 +204,12 @@ const FilterSelect = ({
                 aria-selected={active}
                 onClick={() => { onChange(o.value); setOpen(false); }}
                 className={`flex w-full items-center justify-between gap-3 rounded-lg text-left transition-colors duration-200 ${
-  size === "lg" ? "px-3 py-2 text-sm" : "px-2.5 py-1.5 text-xs"
-} ${
-  active
-    ? "bg-gradient-to-r from-[#3b43d6]/10 to-[#6d5cf0]/10 font-semibold text-[#3b43d6]"
-    : "text-slate-700 hover:bg-[#5b6cff]/10"
-}`}
+                  size === "lg" ? "px-3 py-2 text-sm" : "px-2.5 py-1.5 text-xs"
+                } ${
+                  active
+                    ? "bg-gradient-to-r from-[#3b43d6]/10 to-[#6d5cf0]/10 font-semibold text-[#3b43d6]"
+                    : "text-slate-700 hover:bg-[#5b6cff]/10"
+                }`}
               >
                 <span className="truncate">{o.label}</span>
                 {active && (
@@ -208,6 +225,51 @@ const FilterSelect = ({
     </div>
   );
 };
+
+/* ── Small pieces for the new UI ── */
+const SparkleIcon = ({ className = "h-5 w-5" }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
+    <path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9L12 2z" />
+    <path d="M19 15l.9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9L19 15z" opacity=".75" />
+  </svg>
+);
+
+const EmptyState = ({
+  hasFilters,
+  onClear,
+  onAi,
+}: {
+  hasFilters: boolean;
+  onClear: () => void;
+  onAi: () => void;
+}) => (
+  <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7C8CFF]/20 to-[#5EE6B8]/20 text-[#3b43d6]">
+      <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="4" y="5" width="16" height="14" rx="3" />
+        <path d="M8 10h8M8 14h5" />
+      </svg>
+    </span>
+    <div>
+      <p className="text-sm font-semibold text-slate-800">
+        {hasFilters ? "No tasks match these filters" : "No tasks yet"}
+      </p>
+      <p className="mt-0.5 text-xs text-slate-500">
+        {hasFilters ? "Clear the filters to see every task." : "Create a task, or ask the AI Assistant to help."}
+      </p>
+    </div>
+    <div className="flex flex-wrap justify-center gap-2">
+      {hasFilters && (
+        <button onClick={onClear} className="ft-lift rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700">
+          Clear filters
+        </button>
+      )}
+      <button onClick={onAi} className="ft-primary rounded-lg px-3 py-1.5 text-xs font-medium text-white">
+        Ask AI Assistant
+      </button>
+    </div>
+  </div>
+);
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -252,6 +314,25 @@ const Dashboard = () => {
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [newUser, setNewUser] = useState({ name: "", email: "", password: "" });
   const [creatingUser, setCreatingUser] = useState(false);
+
+  // First-visit highlight for the AI Assistant (stays until it is opened once)
+  const [aiSeen, setAiSeen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(AI_SEEN_KEY) === "1";
+    } catch {
+      return true;
+    }
+  });
+
+  const openAi = () => {
+    setAiSeen(true);
+    try {
+      localStorage.setItem(AI_SEEN_KEY, "1");
+    } catch {
+      /* storage unavailable, ignore */
+    }
+    setShowAiAssistant(true);
+  };
 
   const minimumFeedbackDate = new Date();
 
@@ -436,7 +517,7 @@ const Dashboard = () => {
     if (title.trim().length < 3) { toast.error("Title must be at least 3 characters"); return; }
     if (description.trim().length < 3) { toast.error("Description must be at least 3 characters"); return; }
     if (title.trim().length > TITLE_MAX) { toast.error(`Title must be at most ${TITLE_MAX} characters`); return; }
-if (description.trim().length > DESC_MAX) { toast.error(`Description must be at most ${DESC_MAX} characters`); return; }
+    if (description.trim().length > DESC_MAX) { toast.error(`Description must be at most ${DESC_MAX} characters`); return; }
     if (!feedbackDate) { toast.error("Feedback date is required"); return; }
     if (isAdmin && assignedTo === "") { toast.error("Please assign this task to a user"); return; }
     try {
@@ -506,6 +587,45 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
     return "bg-blue-100 text-blue-700";
   };
 
+  /* ── Quick filter chips ── */
+  const activeChip = showOverdue ? "overdue" : status || "all";
+
+  const chips: Array<{ key: string; label: string; count?: number; tone?: "rose" }> = [
+    { key: "all", label: "All" },
+    { key: "ONGOING", label: "Ongoing" },
+    { key: "DELAYED", label: "Delayed", count: delayedTasks },
+    { key: "COMPLETED", label: "Completed", count: completedTasks },
+    { key: "overdue", label: "Overdue", count: overdueTasks, tone: "rose" },
+  ];
+
+  const handleChip = (key: string) => {
+    setPage(1);
+    if (key === "overdue") {
+      setShowOverdue(true);
+      setStatus("");
+    } else {
+      setShowOverdue(false);
+      setStatus(key === "all" ? "" : key);
+    }
+  };
+
+  const hasFilters = Boolean(search || status || showOverdue || assignedFilter !== "");
+
+  const clearFilters = () => {
+    setSearchInput("");
+    setSearch("");
+    setStatus("");
+    setShowOverdue(false);
+    setAssignedFilter("");
+    setPage(1);
+  };
+
+  const myTasksActive = isAdmin && currentUserId !== null && assignedFilter === currentUserId;
+
+  const aiPrompts = isAdmin
+    ? ["Show overdue tasks", "Which tasks were delayed?", "Summarize the team's workload"]
+    : ["What is due soon?", "Show my overdue tasks", "Summarize my workload"];
+
   return (
     // ── Full viewport height, flex column, no page scroll ──
     <div className="ft-bg premium-dashboard relative isolate flex min-h-[100dvh] flex-col overflow-x-hidden bg-[linear-gradient(120deg,_#f6f7ff_0%,_#dfe6ff_48%,_#ece6ff_72%,_#f8fbff_100%)] sm:h-[100dvh] sm:min-h-0 sm:overflow-hidden">
@@ -560,6 +680,7 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
             <button
               className="ft-lift sm:hidden p-2 rounded-lg border border-slate-300 bg-white"
               onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label="Menu"
             >
               <svg className="w-5 h-5 text-slate-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 {mobileMenuOpen
@@ -598,6 +719,64 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
       <main className="relative z-10 min-h-0 flex-1 overflow-visible sm:overflow-hidden">
         <div className="flex min-h-full w-full flex-col gap-2 px-3 py-3 sm:h-full sm:min-h-0 sm:px-4 lg:px-6">
 
+          {/* ── AI ASSISTANT HERO (first thing the eye lands on) ── */}
+          <section
+            aria-label="AI Assistant"
+            className="ft-rise ft-ai-frame relative z-20 shrink-0 rounded-2xl p-[1.5px] shadow-[0_10px_40px_-14px_rgba(91,108,255,0.7)]"
+          >
+            <div className="relative overflow-hidden rounded-[14px] bg-gradient-to-r from-[#0F1535] via-[#161e5c] to-[#1B2360] px-4 py-2.5 sm:px-5">
+              <span className="pointer-events-none absolute -left-10 -top-16 h-40 w-40 rounded-full bg-[#4B5BFF]/40 blur-3xl" />
+              <span className="pointer-events-none absolute -bottom-20 right-10 h-40 w-52 rounded-full bg-[#5EE6B8]/20 blur-3xl" />
+
+              <div className="relative flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="ft-sparkle flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#7C8CFF] to-[#5EE6B8] text-[#0F1535] shadow-lg shadow-indigo-900/40">
+                    <SparkleIcon />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-semibold text-white sm:text-base">Ask your tasks anything</h2>
+                      {!aiSeen && (
+                        <span className="rounded-full bg-[#5EE6B8] px-2 py-0.5 text-[10px] font-bold text-[#0F1535]">NEW</span>
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-indigo-100/70 sm:text-xs">
+                      AI Assistant with tool calling and semantic search (RAG). Type in plain English.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Example prompts: one click to try */}
+                <div className="ft-chips hidden min-w-0 flex-1 items-center justify-center gap-2 overflow-x-auto lg:flex">
+                  {aiPrompts.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={openAi}
+                      className="shrink-0 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium text-indigo-50 transition hover:border-[#5EE6B8] hover:bg-white/20 hover:text-white"
+                    >
+                      “{p}”
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={openAi}
+                  className={`ft-ai-btn relative w-full shrink-0 overflow-hidden rounded-xl bg-gradient-to-r from-[#7C8CFF] via-[#5EE6B8] to-[#7C8CFF] bg-[length:200%_100%] px-5 py-2 text-sm font-semibold text-[#0F1535] shadow-lg shadow-cyan-500/20 transition hover:-translate-y-0.5 hover:shadow-[0_0_24px_rgba(94,234,212,0.6)] active:scale-95 md:w-auto ${
+                    !aiSeen ? "ft-ai-ring" : ""
+                  }`}
+                >
+                  <span className="ft-ai-shine pointer-events-none absolute inset-y-0 left-0 w-1/4 bg-white/50" style={{ transform: "translateX(-120%) skewX(-20deg)" }} />
+                  <span className="relative flex items-center justify-center gap-2">
+                    <SparkleIcon className="h-4 w-4" />
+                    Open AI Assistant
+                  </span>
+                </button>
+              </div>
+            </div>
+          </section>
+
           {/* ── STATS ── */}
           <div className="shrink-0 grid grid-cols-2 md:grid-cols-4 gap-2">
             {[
@@ -609,7 +788,7 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
               <article
                 key={label}
                 style={{ animationDelay: `${i * 90}ms` }}
-                className="ft-rise ft-stat dashboard-stat-card border border-white/70 bg-white/80 px-4 py-2.5 shadow-sm backdrop-blur flex items-center justify-between gap-3"
+                className="ft-rise ft-stat dashboard-stat-card border border-white/70 bg-white/80 px-4 py-2 shadow-sm backdrop-blur flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-slate-400 leading-tight">{label}</p>
@@ -625,56 +804,87 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
             style={{ animationDelay: "320ms" }}
             className="ft-rise dashboard-filter-card relative z-20 shrink-0 border border-white/70 bg-white/85 px-3 py-2 shadow-sm backdrop-blur"
           >
-            <div className="flex flex-col sm:flex-row gap-2">
+            <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
               <input
                 type="text"
                 placeholder="Search tasks by title, description, or assignee"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                className="ft-focus flex-1 min-w-0 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none"
+                className="ft-focus min-w-0 flex-1 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs outline-none"
               />
-              <div className="flex w-full shrink-0 flex-wrap gap-2 sm:ml-auto sm:w-auto lg:flex-nowrap">
-                <button
-                  type="button"
-                  onClick={() => setShowAiAssistant(true)}
-                  className="ai-assistant-gradient-button w-full rounded-lg border border-blue-400 bg-gradient-to-r from-blue-500 via-indigo-500 to-cyan-400 bg-[length:200%_200%] px-3 py-1.5 text-xs font-medium whitespace-nowrap text-white transition hover:-translate-y-0.5 hover:border-blue-300 hover:from-blue-600 hover:via-indigo-600 hover:to-cyan-500 hover:shadow-[0_0_20px_rgba(94,234,212,0.55)] sm:w-auto"
-                >
-                  AI Assistant
-                </button>
-                <FilterSelect
-  value={status}
-  onChange={(v) => { setPage(1); setStatus(String(v)); }}
-  options={[
-    { value: "", label: "All Status" },
-    { value: "ONGOING", label: "Ongoing" },
-    { value: "DELAYED", label: "Delayed" },
-    { value: "COMPLETED", label: "Completed" },
-  ]}
-  className="w-full sm:w-[130px]"
-/>
 
+              {/* Status chips with live counts */}
+              <div className="ft-chips flex shrink-0 items-center gap-1.5 overflow-x-auto" role="tablist" aria-label="Filter by status">
+                {chips.map((c) => {
+                  const active = activeChip === c.key;
+                  const rose = c.tone === "rose";
+                  return (
+                    <button
+                      key={c.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => handleChip(c.key)}
+                      className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition ${
+                        active
+                          ? rose
+                            ? "border-rose-500 bg-rose-500 text-white shadow-[0_0_16px_rgba(244,63,94,0.5)]"
+                            : "border-[#3b43d6] bg-gradient-to-r from-[#3b43d6] to-[#6d5cf0] text-white shadow-[0_0_16px_rgba(91,108,255,0.5)]"
+                          : "border-slate-300 bg-white text-slate-700 hover:border-[#5b6cff] hover:text-[#3b43d6]"
+                      }`}
+                    >
+                      {c.label}
+                      {c.count !== undefined && (
+                        <span
+                          className={`rounded-full px-1.5 text-[10px] font-semibold tabular-nums ${
+                            active ? "bg-white/25 text-white" : rose ? "bg-rose-100 text-rose-600" : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          {c.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 {isAdmin && (
-                  usersLoading
-                    ? <div className="h-[30px] w-[150px] rounded-lg border border-slate-300 bg-white animate-pulse" />
-                    : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPage(1);
+                        setAssignedFilter(myTasksActive ? "" : (currentUserId as number | ""));
+                      }}
+                      className={`ft-lift rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap ${
+                        myTasksActive ? "border-[#3b43d6] bg-[#3b43d6]/10 text-[#3b43d6]" : "border-slate-300 bg-white text-slate-700"
+                      }`}
+                    >
+                      Assigned to me
+                    </button>
+                    {usersLoading ? (
+                      <div className="h-[30px] w-[150px] animate-pulse rounded-lg border border-slate-300 bg-white" />
+                    ) : (
                       <FilterSelect
-  value={assignedFilter}
-  onChange={(v) => { setPage(1); setAssignedFilter(v === "" ? "" : Number(v)); }}
-  options={[{ value: "", label: "All Users" }, ...userOptions]}
-  className="w-full sm:w-[150px]"
-  align="right"
-/>
-                    )
+                        value={assignedFilter}
+                        onChange={(v) => { setPage(1); setAssignedFilter(v === "" ? "" : Number(v)); }}
+                        options={[{ value: "", label: "All Users" }, ...userOptions]}
+                        className="w-full sm:w-[150px]"
+                        align="right"
+                      />
+                    )}
+                  </>
                 )}
-
-                <button
-                  onClick={() => { setPage(1); setShowOverdue((p) => !p); }}
-                  className={`ft-lift rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition w-full sm:w-auto ${
-                    showOverdue ? "bg-rose-500 text-white shadow-[0_0_20px_rgba(244,63,94,0.6)]" : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  {showOverdue ? "Overdue Only" : "Show Overdue"}
-                </button>
+                {hasFilters && (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="rounded-lg px-2 py-1.5 text-xs font-medium text-slate-500 underline-offset-2 hover:text-[#3b43d6] hover:underline"
+                  >
+                    Clear
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -688,9 +898,17 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
             {/* ── MOBILE CARDS ── */}
             <div className="md:hidden flex-1 overflow-y-auto px-3 py-2">
               {loading ? (
-                <p className="py-8 text-center text-xs text-slate-500 animate-pulse">Loading tasks...</p>
+                <div className="space-y-2">
+                  {[0, 1, 2, 3].map((n) => (
+                    <div key={n} className="ft-skel rounded-2xl border border-slate-200 bg-white p-3">
+                      <div className="h-3.5 w-2/3 rounded bg-slate-200" />
+                      <div className="mt-2 h-3 w-full rounded bg-slate-100" />
+                      <div className="mt-3 h-3 w-1/2 rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
               ) : tasks.length === 0 ? (
-                <p className="py-8 text-center text-xs text-slate-500">No tasks found</p>
+                <EmptyState hasFilters={hasFilters} onClear={clearFilters} onAi={openAi} />
               ) : (
                 <div className="space-y-2">
                   {tasks.map((task, i) => (
@@ -784,9 +1002,23 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
                   </thead>
                   <tbody>
                     {loading ? (
-                      <tr><td colSpan={isAdmin ? 7 : 6} className="px-4 py-12 text-center text-xs text-slate-500 animate-pulse">Loading tasks...</td></tr>
+                      [0, 1, 2, 3, 4, 5].map((n) => (
+                        <tr key={n} className="ft-skel border-b border-slate-100">
+                          <td className="px-4 py-3.5"><div className="h-3.5 w-3/4 rounded bg-slate-200" /></td>
+                          <td className="px-4 py-3.5"><div className="h-3 w-full rounded bg-slate-100" /></td>
+                          <td className="px-4 py-3.5"><div className="h-5 w-16 rounded-full bg-slate-200" /></td>
+                          <td className="px-4 py-3.5"><div className="h-3 w-16 rounded bg-slate-100" /></td>
+                          {isAdmin && <td className="px-4 py-3.5"><div className="h-3 w-20 rounded bg-slate-100" /></td>}
+                          <td className="px-4 py-3.5"><div className="h-3 w-16 rounded bg-slate-100" /></td>
+                          <td className="px-4 py-3.5"><div className="h-6 w-16 rounded-lg bg-slate-100" /></td>
+                        </tr>
+                      ))
                     ) : tasks.length === 0 ? (
-                      <tr><td colSpan={isAdmin ? 7 : 6} className="px-4 py-12 text-center text-xs text-slate-500">No tasks found</td></tr>
+                      <tr>
+                        <td colSpan={isAdmin ? 7 : 6}>
+                          <EmptyState hasFilters={hasFilters} onClear={clearFilters} onAi={openAi} />
+                        </td>
+                      </tr>
                     ) : (
                       tasks.map((task, i) => (
                         <tr
@@ -898,17 +1130,17 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
             </p>
             <form onSubmit={handleSubmit} className="space-y-5">
               <div>
-  <label className="mb-1.5 block text-sm font-medium text-slate-700">Title</label>
-  <input type="text" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)}
-    className="ft-focus w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none" />
-  <p className="mt-1 text-right text-xs text-slate-400">{title.length}/{TITLE_MAX}</p>
-</div>
-<div>
-  <label className="mb-1.5 block text-sm font-medium text-slate-700">Description</label>
-  <textarea rows={4} value={description} maxLength={DESC_MAX} onChange={(e) => setDescription(e.target.value)}
-    className="ft-focus w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none" />
-  <p className="mt-1 text-right text-xs text-slate-400">{description.length}/{DESC_MAX}</p>
-</div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">Title</label>
+                <input type="text" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)}
+                  className="ft-focus w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none" />
+                <p className="mt-1 text-right text-xs text-slate-400">{title.length}/{TITLE_MAX}</p>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium text-slate-700">Description</label>
+                <textarea rows={4} value={description} maxLength={DESC_MAX} onChange={(e) => setDescription(e.target.value)}
+                  className="ft-focus w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none" />
+                <p className="mt-1 text-right text-xs text-slate-400">{description.length}/{DESC_MAX}</p>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="mb-1.5 block text-sm font-medium text-slate-700">Feedback Date</label>
@@ -1051,47 +1283,47 @@ if (description.trim().length > DESC_MAX) { toast.error(`Description must be at 
 
       {/* ── LOGOUT CONFIRM ── */}
       {showLogoutConfirm && (
-  <div
-    className="ft-fade fixed inset-0 z-[60] flex items-center justify-center bg-[#0F1535]/50 px-4 backdrop-blur-[2px]"
-    onClick={() => setShowLogoutConfirm(false)}
-  >
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="logout-title"
-      className="ft-pop w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-[0_24px_60px_-20px_rgba(15,21,53,0.55)]"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7C8CFF] to-[#4B5BFF] shadow-lg shadow-indigo-500/30">
-        <svg viewBox="0 0 24 24" className="h-6 w-6 text-white" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M9 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H9" />
-          <path d="M16 8l4 4-4 4M20 12H10" />
-        </svg>
-      </span>
-
-      <h2 id="logout-title" className="mb-1.5 text-xl font-semibold text-[#0F1535]">Log out?</h2>
-      <p className="mb-6 text-sm text-slate-500">You will need to sign in again to see your tasks.</p>
-
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          autoFocus
+        <div
+          className="ft-fade fixed inset-0 z-[60] flex items-center justify-center bg-[#0F1535]/50 px-4 backdrop-blur-[2px]"
           onClick={() => setShowLogoutConfirm(false)}
-          className="rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-medium text-slate-700 transition hover:border-[#3B47D6] hover:text-[#3B47D6]"
         >
-          Cancel
-        </button>
-        <button
-          type="button"
-          onClick={confirmLogout}
-          className="rounded-xl bg-[#3B47D6] py-2.5 text-sm font-semibold text-white transition hover:bg-[#2F3AC2]"
-        >
-          Log out
-        </button>
-      </div>
-    </div>
-  </div>
-)}
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="logout-title"
+            className="ft-pop w-full max-w-sm rounded-3xl bg-white p-6 text-center shadow-[0_24px_60px_-20px_rgba(15,21,53,0.55)]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7C8CFF] to-[#4B5BFF] shadow-lg shadow-indigo-500/30">
+              <svg viewBox="0 0 24 24" className="h-6 w-6 text-white" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M9 4H6.5A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20H9" />
+                <path d="M16 8l4 4-4 4M20 12H10" />
+              </svg>
+            </span>
+
+            <h2 id="logout-title" className="mb-1.5 text-xl font-semibold text-[#0F1535]">Log out?</h2>
+            <p className="mb-6 text-sm text-slate-500">You will need to sign in again to see your tasks.</p>
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setShowLogoutConfirm(false)}
+                className="rounded-xl border border-slate-300 bg-white py-2.5 text-sm font-medium text-slate-700 transition hover:border-[#3B47D6] hover:text-[#3B47D6]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmLogout}
+                className="rounded-xl bg-[#3B47D6] py-2.5 text-sm font-semibold text-white transition hover:bg-[#2F3AC2]"
+              >
+                Log out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── CREATE USER DRAWER ── */}
       {showCreateUser && (
